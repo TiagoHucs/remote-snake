@@ -1,0 +1,140 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Snake — Tela</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { display:flex; flex-direction:column; align-items:center; font-family: sans-serif; margin:0; padding:0; background:#111; color:#eee; }
+    canvas { background:#000; margin-top:20px; border:4px solid #222; }
+    #info { margin-top:8px; }
+  </style>
+</head>
+<body>
+  <h1>Snake — Tela</h1>
+  <div id="info">Abra no celular: <b>/controller</b> (ex: http://<ip>:3000/controller)</div>
+  <canvas id="game" width="400" height="400"></canvas>
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    socket.emit('role', 'display');
+
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const grid = 20;
+    const cols = canvas.width / grid;
+    const rows = canvas.height / grid;
+
+    let snake = [{x:10,y:10}];
+    let dir = {x:1,y:0};
+    let nextDir = {x:1,y:0};
+    let food = placeFood();
+    let speed = 120;
+    let score = 0;
+    let running = true;
+
+    function placeFood(){
+      while(true){
+        const f = {x: Math.floor(Math.random()*cols), y: Math.floor(Math.random()*rows)};
+        if (!snake.some(s => s.x===f.x && s.y===f.y)) return f;
+      }
+    }
+
+    function gameTick(){
+      if (!running) return;
+      dir = computeNewDir(dir, nextDir);
+      const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+
+      // wrap-around
+      head.x = (head.x + cols) % cols;
+      head.y = (head.y + rows) % rows;
+
+      // collision with self
+      if (snake.some(s => s.x===head.x && s.y===head.y)) {
+        running = false;
+        return;
+      }
+
+      snake.unshift(head);
+      if (head.x===food.x && head.y===food.y){
+        score++;
+        food = placeFood();
+        // speed up a bit
+        if (speed>50) speed -= 2;
+      } else {
+        snake.pop();
+      }
+      draw();
+      setTimeout(gameTick, speed);
+    }
+
+    function computeNewDir(cur, nxt){
+      // prevent direct reverse
+      if (nxt.x === -cur.x && nxt.y === -cur.y) return cur;
+      return nxt;
+    }
+
+    function draw(){
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+
+      // food
+      ctx.fillStyle = 'red';
+      ctx.fillRect(food.x*grid, food.y*grid, grid, grid);
+
+      // snake
+      ctx.fillStyle = '#0f0';
+      for (let i=0;i<snake.length;i++){
+        const s = snake[i];
+        ctx.fillRect(s.x*grid, s.y*grid, grid-1, grid-1);
+      }
+
+      // score
+      ctx.fillStyle = '#fff';
+      ctx.font = '16px sans-serif';
+      ctx.fillText('Score: ' + score, 8, 18);
+    }
+
+    // keyboard controls
+    window.addEventListener('keydown', (e) => {
+      const k = e.key;
+      if (k === 'ArrowUp') setNextDir(0,-1);
+      if (k === 'ArrowDown') setNextDir(0,1);
+      if (k === 'ArrowLeft') setNextDir(-1,0);
+      if (k === 'ArrowRight') setNextDir(1,0);
+      if (k === ' ') { // space to restart
+        if (!running) restart();
+      }
+    });
+
+    function setNextDir(x,y){ nextDir = {x,y}; }
+
+    // receive remote control commands
+    socket.on('dir', (data) => {
+      // data.dir = 'up'|'down'|'left'|'right'
+      if (data && data.dir) {
+        switch(data.dir){
+          case 'up': setNextDir(0,-1); break;
+          case 'down': setNextDir(0,1); break;
+          case 'left': setNextDir(-1,0); break;
+          case 'right': setNextDir(1,0); break;
+        }
+      }
+    });
+
+    function restart(){
+      snake = [{x:10,y:10}];
+      dir = {x:1,y:0};
+      nextDir = {x:1,y:0};
+      food = placeFood();
+      speed = 120;
+      score = 0;
+      running = true;
+      gameTick();
+    }
+
+    draw();
+    setTimeout(gameTick, speed);
+  </script>
+</body>
+</html>

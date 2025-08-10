@@ -1,0 +1,80 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Snake — Controle</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family:sans-serif; display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; margin:0; background:#111; color:#fff; }
+    .pad { display:grid; grid-template-columns: 80px 80px 80px; gap:12px; }
+    .btn { width:80px; height:80px; border-radius:12px; background:#222; display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff; user-select:none; }
+    .big { width:260px; }
+    .arrows { margin-bottom:16px; }
+    #status { margin-top:12px; font-size:14px; color:#ccc; }
+    .hint { font-size:12px; color:#999; margin-top:6px; }
+  </style>
+</head>
+<body>
+  <h2>Controle remoto</h2>
+  <div class="arrows">
+    <div style="display:flex; justify-content:center;">
+      <div class="btn" id="up">↑</div>
+    </div>
+    <div style="display:flex; justify-content:center; gap:12px; margin-top:12px;">
+      <div class="btn" id="left">←</div>
+      <div class="btn" id="down">↓</div>
+      <div class="btn" id="right">→</div>
+    </div>
+  </div>
+
+  <div style="display:flex; gap:10px;">
+    <div class="btn big" id="restart">Restart</div>
+  </div>
+
+  <div id="status">Conectando...</div>
+  <div class="hint">Toque as setas ou deslize o dedo (swipe)</div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    socket.emit('role','controller');
+
+    const status = document.getElementById('status');
+    socket.on('connect', () => status.textContent = 'Conectado: ' + socket.id);
+    socket.on('disconnect', () => status.textContent = 'Desconectado');
+
+    function send(dir){ socket.emit('dir', {dir}); }
+
+    document.getElementById('up').addEventListener('click', ()=> send('up'));
+    document.getElementById('down').addEventListener('click', ()=> send('down'));
+    document.getElementById('left').addEventListener('click', ()=> send('left'));
+    document.getElementById('right').addEventListener('click', ()=> send('right'));
+    document.getElementById('restart').addEventListener('click', ()=> {
+      // send a quick sequence to reverse into a restart (or future: implement explicit event)
+      // for now, send up then down to try to force minimal effect
+      send('up');
+      setTimeout(()=>send('down'), 50);
+    });
+
+    // swipe support
+    let touchStartX = 0, touchStartY = 0;
+    document.addEventListener('touchstart', (e) => {
+      const t = e.touches[0];
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
+    }, {passive:true});
+
+    document.addEventListener('touchend', (e) => {
+      const t = e.changedTouches[0];
+      const dx = t.clientX - touchStartX;
+      const dy = t.clientY - touchStartY;
+      if (Math.abs(dx) < 30 && Math.abs(dy) < 30) return;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        if (dx > 0) send('right'); else send('left');
+      } else {
+        if (dy > 0) send('down'); else send('up');
+      }
+    }, {passive:true});
+  </script>
+</body>
+</html>
